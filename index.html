@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>가위바위보 게임</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      /* 부드러운 분홍색 그라데이션 배경 적용 */
+      background: linear-gradient(135deg, #fce7f3 0%, #fbcfe8 50%, #f9a8d4 100%);
+    }
+
+    @keyframes shakeHand {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      25% { transform: translateY(-16px) rotate(-10deg); }
+      50% { transform: translateY(0) rotate(0deg); }
+      75% { transform: translateY(-16px) rotate(10deg); }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes loseShake {
+      0%, 100% { transform: translateX(0); }
+      20%, 60% { transform: translateX(-6px); }
+      40%, 80% { transform: translateX(6px); }
+    }
+
+    .animate-shake-hand {
+      animation: shakeHand 0.45s ease-in-out;
+    }
+
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    .animate-lose {
+      animation: loseShake 0.4s ease-in-out;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-slate-800 select-none">
+
+  <!-- 파티클(꽃가루) 효과용 캔버스 -->
+  <canvas id="confetti-canvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+  <!-- 메인 게임 컨테이너 -->
+  <div id="game-card" class="bg-white/95 backdrop-blur-md w-full max-w-md rounded-3xl shadow-2xl shadow-pink-500/20 border border-pink-100 p-6 sm:p-8 relative overflow-hidden">
+    
+    <!-- 상단 타이틀 및 연승 뱃지 -->
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-black tracking-tight text-slate-900">가위바위보</h1>
+        <p class="text-xs text-pink-500 font-medium mt-0.5">AI를 상대로 연승에 도전하세요!</p>
+      </div>
+      <div id="streak-badge" class="hidden items-center gap-1 bg-amber-100 text-amber-800 border border-amber-300 px-3 py-1 rounded-full text-xs font-bold shadow-sm">
+        <span>🔥</span>
+        <span id="streak-text">2연승 중!</span>
+      </div>
+    </div>
+
+    <!-- 점수판 (승 / 무 / 패 / 승률) -->
+    <div class="grid grid-cols-4 gap-2 bg-pink-50/70 p-3 rounded-2xl border border-pink-100 mb-6 text-center">
+      <div>
+        <div class="text-[11px] font-semibold text-slate-400">승리</div>
+        <div id="win-count" class="text-lg font-black text-emerald-600">0</div>
+      </div>
+      <div>
+        <div class="text-[11px] font-semibold text-slate-400">무승부</div>
+        <div id="draw-count" class="text-lg font-black text-slate-600">0</div>
+      </div>
+      <div>
+        <div class="text-[11px] font-semibold text-slate-400">패배</div>
+        <div id="lose-count" class="text-lg font-black text-rose-500">0</div>
+      </div>
+      <div class="border-l border-pink-200/60">
+        <div class="text-[11px] font-semibold text-slate-400">승률</div>
+        <div id="win-rate" class="text-lg font-black text-pink-600">0%</div>
+      </div>
+    </div>
+
+    <!-- 배틀 스테이지 -->
+    <div class="bg-gradient-to-b from-pink-50/50 to-rose-50/50 rounded-2xl border border-pink-100 p-5 mb-6">
+      <div class="flex items-center justify-between gap-4">
+        <!-- 플레이어 영역 -->
+        <div class="flex-1 flex flex-col items-center">
+          <span class="text-xs font-bold text-pink-600 bg-pink-100 px-2.5 py-0.5 rounded-full mb-3">나 (YOU)</span>
+          <div id="player-box" class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white shadow-md border-2 border-pink-100 flex items-center justify-center text-5xl sm:text-6xl transition-all duration-300">
+            <span id="player-emoji">❔</span>
+          </div>
+          <span id="player-choice-label" class="text-xs font-semibold text-slate-500 mt-2.5">선택 대기</span>
+        </div>
+
+        <!-- VS 중앙 구분자 -->
+        <div class="flex flex-col items-center justify-center">
+          <span class="text-sm font-black text-pink-300 italic tracking-widest">VS</span>
+        </div>
+
+        <!-- 컴퓨터 영역 -->
+        <div class="flex-1 flex flex-col items-center">
+          <span class="text-xs font-bold text-slate-600 bg-slate-200/80 px-2.5 py-0.5 rounded-full mb-3">컴퓨터 (AI)</span>
+          <div id="cpu-box" class="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white shadow-md border-2 border-slate-100 flex items-center justify-center text-5xl sm:text-6xl transition-all duration-300">
+            <span id="cpu-emoji">🤖</span>
+          </div>
+          <span id="cpu-choice-label" class="text-xs font-semibold text-slate-500 mt-2.5">준비 완료</span>
+        </div>
+      </div>
+
+      <!-- 결과 안내 배너 -->
+      <div class="mt-5 text-center">
+        <div id="result-banner" class="inline-block px-4 py-1.5 rounded-xl text-sm font-bold bg-pink-100/80 text-pink-700 transition-all duration-300">
+          아래에서 가위, 바위, 보 중 하나를 선택하세요!
+        </div>
+      </div>
+    </div>
+
+    <!-- 패 선택 버튼 (가위 / 바위 / 보) -->
+    <div class="grid grid-cols-3 gap-3 mb-6">
+      <button onclick="playGame('scissors')" class="choice-btn group flex flex-col items-center justify-center py-4 px-2 bg-white hover:bg-pink-50 active:scale-95 rounded-2xl border-2 border-pink-100 hover:border-pink-400 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:pointer-events-none">
+        <span class="text-4xl mb-1.5 group-hover:scale-110 transition-transform">✌️</span>
+        <span class="text-sm font-bold text-slate-700 group-hover:text-pink-600">가위</span>
+      </button>
+
+      <button onclick="playGame('rock')" class="choice-btn group flex flex-col items-center justify-center py-4 px-2 bg-white hover:bg-pink-50 active:scale-95 rounded-2xl border-2 border-pink-100 hover:border-pink-400 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:pointer-events-none">
+        <span class="text-4xl mb-1.5 group-hover:scale-110 transition-transform">✊</span>
+        <span class="text-sm font-bold text-slate-700 group-hover:text-pink-600">바위</span>
+      </button>
+
+      <button onclick="playGame('paper')" class="choice-btn group flex flex-col items-center justify-center py-4 px-2 bg-white hover:bg-pink-50 active:scale-95 rounded-2xl border-2 border-pink-100 hover:border-pink-400 shadow-sm hover:shadow-md transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:pointer-events-none">
+        <span class="text-4xl mb-1.5 group-hover:scale-110 transition-transform">🖐️</span>
+        <span class="text-sm font-bold text-slate-700 group-hover:text-pink-600">보</span>
+      </button>
+    </div>
+
+    <!-- 하단 최근 전적 및 초기화 버튼 -->
+    <div class="flex items-center justify-between pt-4 border-t border-pink-100">
+      <div class="flex items-center gap-1.5">
+        <span class="text-xs font-semibold text-slate-400 mr-1">최근 전적:</span>
+        <div id="history-list" class="flex items-center gap-1">
+          <span class="text-xs text-slate-300">기록 없음</span>
+        </div>
+      </div>
+
+      <button id="reset-btn" onclick="handleResetClick()" class="text-xs font-semibold text-slate-400 hover:text-rose-500 px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer">
+        기록 초기화
+      </button>
+    </div>
+
+  </div>
+
+  <script>
+    const CHOICES = {
+      scissors: { name: '가위', emoji: '✌️', beats: 'paper' },
+      rock:     { name: '바위', emoji: '✊', beats: 'scissors' },
+      paper:    { name: '보',   emoji: '🖐️', beats: 'rock' }
+    };
+
+    let stats = {
+      win: 0,
+      draw: 0,
+      lose: 0,
+      streak: 0,
+      history: [] // 최근 5게임 결과 ('W', 'D', 'L')
+    };
+
+    let isAnimating = false;
+    let resetConfirmTimer = null;
+    let isResetConfirming = false;
+
+    const playerEmojiEl = document.getElementById('player-emoji');
+    const cpuEmojiEl = document.getElementById('cpu-emoji');
+    const playerBoxEl = document.getElementById('player-box');
+    const cpuBoxEl = document.getElementById('cpu-box');
+    const playerLabelEl = document.getElementById('player-choice-label');
+    const cpuLabelEl = document.getElementById('cpu-choice-label');
+    const resultBannerEl = document.getElementById('result-banner');
+    const gameCardEl = document.getElementById('game-card');
+    const choiceBtns = document.querySelectorAll('.choice-btn');
+
+    function playGame(playerChoice) {
+      if (isAnimating) return;
+      isAnimating = true;
+      setButtonsDisabled(true);
+
+      // 애니메이션 초기화 및 흔들림 시작
+      resetBoxStyles();
+      playerEmojiEl.textContent = '✊';
+      cpuEmojiEl.textContent = '✊';
+      playerLabelEl.textContent = '가위, 바위...';
+      cpuLabelEl.textContent = '가위, 바위...';
+      resultBannerEl.className = 'inline-block px-4 py-1.5 rounded-xl text-sm font-bold bg-pink-100 text-pink-700';
+      resultBannerEl.textContent = '승부 중...!';
+
+      playerEmojiEl.classList.add('animate-shake-hand');
+      cpuEmojiEl.classList.add('animate-shake-hand');
+
+      setTimeout(() => {
+        playerEmojiEl.classList.remove('animate-shake-hand');
+        cpuEmojiEl.classList.remove('animate-shake-hand');
+
+        const keys = Object.keys(CHOICES);
+        const cpuChoice = keys[Math.floor(Math.random() * keys.length)];
+
+        // 선택 결과 표시
+        playerEmojiEl.textContent = CHOICES[playerChoice].emoji;
+        cpuEmojiEl.textContent = CHOICES[cpuChoice].emoji;
+        playerLabelEl.textContent = CHOICES[playerChoice].name;
+        cpuLabelEl.textContent = CHOICES[cpuChoice].name;
+
+        playerEmojiEl.classList.add('animate-pop');
+        cpuEmojiEl.classList.add('animate-pop');
+
+        // 승패 판정
+        let outcome = '';
+        if (playerChoice === cpuChoice) {
+          outcome = 'draw';
+        } else if (CHOICES[playerChoice].beats === cpuChoice) {
+          outcome = 'win';
+        } else {
+          outcome = 'lose';
+        }
+
+        updateGameState(outcome);
+        isAnimating = false;
+        setButtonsDisabled(false);
+      }, 450);
+    }
+
+    function updateGameState(outcome) {
+      gameCardEl.classList.remove('animate-lose');
+
+      if (outcome === 'win') {
+        stats.win++;
+        stats.streak++;
+        stats.history.push('W');
+
+        playerBoxEl.classList.add('border-emerald-400', 'bg-emerald-50/40', 'scale-105');
+        cpuBoxEl.classList.add('opacity-60');
+        resultBannerEl.className = 'inline-block px-4 py-1.5 rounded-xl text-sm font-black bg-emerald-100 text-emerald-700 animate-pop';
+        resultBannerEl.textContent = stats.streak >= 2 ? `🎉 승리했습니다! (${stats.streak}연승 달성!)` : '🎉 축하합니다! 승리했습니다!';
+        launchConfetti();
+      } else if (outcome === 'lose') {
+        stats.lose++;
+        stats.streak = 0;
+        stats.history.push('L');
+
+        cpuBoxEl.classList.add('border-rose-400', 'bg-rose-50/40', 'scale-105');
+        playerBoxEl.classList.add('opacity-60');
+        resultBannerEl.className = 'inline-block px-4 py-1.5 rounded-xl text-sm font-black bg-rose-100 text-rose-700 animate-pop';
+        resultBannerEl.textContent = '😢 아쉽네요! 컴퓨터가 이겼습니다.';
+        void gameCardEl.offsetWidth; // 리플로우 트리거
+        gameCardEl.classList.add('animate-lose');
+      } else {
+        stats.draw++;
+        stats.history.push('D');
+
+        playerBoxEl.classList.add('border-amber-300', 'bg-amber-50/30');
+        cpuBoxEl.classList.add('border-amber-300', 'bg-amber-50/30');
+        resultBannerEl.className = 'inline-block px-4 py-1.5 rounded-xl text-sm font-black bg-amber-100 text-amber-800 animate-pop';
+        resultBannerEl.textContent = '🤝 비겼습니다! 한 판 더!';
+      }
+
+      if (stats.history.length > 5) {
+        stats.history.shift();
+      }
+
+      renderStats();
+    }
+
+    function renderStats() {
+      document.getElementById('win-count').textContent = stats.win;
+      document.getElementById('draw-count').textContent = stats.draw;
+      document.getElementById('lose-count').textContent = stats.lose;
+
+      const totalGames = stats.win + stats.draw + stats.lose;
+      const winRate = totalGames === 0 ? 0 : Math.round((stats.win / totalGames) * 100);
+      document.getElementById('win-rate').textContent = `${winRate}%`;
+
+      // 연승 뱃지 업데이트
+      const streakBadge = document.getElementById('streak-badge');
+      const streakText = document.getElementById('streak-text');
+      if (stats.streak >= 2) {
+        streakBadge.classList.remove('hidden');
+        streakBadge.classList.add('flex', 'animate-pop');
+        streakText.textContent = `${stats.streak}연승 중!`;
+      } else {
+        streakBadge.classList.add('hidden');
+        streakBadge.classList.remove('flex');
+      }
+
+      // 최근 전적 뱃지 렌더링
+      const historyListEl = document.getElementById('history-list');
+      if (stats.history.length === 0) {
+        historyListEl.innerHTML = '<span class="text-xs text-slate-300">기록 없음</span>';
+      } else {
+        historyListEl.innerHTML = stats.history.map(res => {
+          if (res === 'W') return '<span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black flex items-center justify-center">승</span>';
+          if (res === 'L') return '<span class="w-5 h-5 rounded-full bg-rose-100 text-rose-600 text-[10px] font-black flex items-center justify-center">패</span>';
+          return '<span class="w-5 h-5 rounded-full bg-slate-200 text-slate-600 text-[10px] font-black flex items-center justify-center">무</span>';
+        }).join('');
+      }
+    }
+
+    function resetBoxStyles() {
+      playerEmojiEl.classList.remove('animate-pop');
+      cpuEmojiEl.classList.remove('animate-pop');
+      playerBoxEl.className = 'w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white shadow-md border-2 border-pink-100 flex items-center justify-center text-5xl sm:text-6xl transition-all duration-300';
+      cpuBoxEl.className = 'w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-white shadow-md border-2 border-slate-100 flex items-center justify-center text-5xl sm:text-6xl transition-all duration-300';
+    }
+
+    function setButtonsDisabled(disabled) {
+      choiceBtns.forEach(btn => btn.disabled = disabled);
+    }
+
+    // 2단계 초기화 안전장치
+    function handleResetClick() {
+      const resetBtn = document.getElementById('reset-btn');
+      if (!isResetConfirming) {
+        isResetConfirming = true;
+        resetBtn.textContent = '정말 초기화할까요?';
+        resetBtn.classList.add('text-rose-600', 'bg-rose-50', 'font-bold');
+        resetConfirmTimer = setTimeout(() => {
+          isResetConfirming = false;
+          resetBtn.textContent = '기록 초기화';
+          resetBtn.classList.remove('text-rose-600', 'bg-rose-50', 'font-bold');
+        }, 3000);
+      } else {
+        clearTimeout(resetConfirmTimer);
+        isResetConfirming = false;
+        resetBtn.textContent = '기록 초기화';
+        resetBtn.classList.remove('text-rose-600', 'bg-rose-50', 'font-bold');
+
+        stats = { win: 0, draw: 0, lose: 0, streak: 0, history: [] };
+        resetBoxStyles();
+        playerEmojiEl.textContent = '❔';
+        cpuEmojiEl.textContent = '🤖';
+        playerLabelEl.textContent = '선택 대기';
+        cpuLabelEl.textContent = '준비 완료';
+        resultBannerEl.className = 'inline-block px-4 py-1.5 rounded-xl text-sm font-bold bg-pink-100/80 text-pink-700';
+        resultBannerEl.textContent = '기록이 초기화되었습니다. 다시 도전해보세요!';
+        renderStats();
+      }
+    }
+
+    // 승리 축하 꽃가루(Confetti) 파티클 효과
+    const canvas = document.getElementById('confetti-canvas');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function launchConfetti() {
+      const colors = ['#ec4899', '#f43f5e', '#10b981', '#f59e0b', '#8b5cf6'];
+      for (let i = 0; i < 45; i++) {
+        particles.push({
+          x: canvas.width / 2,
+          y: canvas.height / 2 - 40,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.7) * 14,
+          size: Math.random() * 7 + 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          alpha: 1,
+          rotation: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 10
+        });
+      }
+      if (particles.length <= 45) animateConfetti();
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach((p, idx) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // 중력
+        p.alpha -= 0.018;
+        p.rotation += p.vRot;
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        ctx.restore();
+
+        if (p.alpha <= 0) particles.splice(idx, 1);
+      });
+
+      if (particles.length > 0) {
+        requestAnimationFrame(animateConfetti);
+      }
+    }
+  </script>
+</body>
+</html>
